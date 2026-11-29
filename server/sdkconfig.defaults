@@ -1,0 +1,5 @@
+# Board: ESP32-S3 with 8MB embedded octal PSRAM and 16MB flash
+# (e.g. ESP32-S3-DevKitC-1 N16R8). Adjust for other boards.
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y

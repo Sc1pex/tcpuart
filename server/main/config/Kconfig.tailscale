@@ -5,8 +5,10 @@ menu "Tailscale Configuration"
         select MBEDTLS_CHACHA20_C
         select MBEDTLS_POLY1305_C
         select MBEDTLS_CHACHAPOLY_C
+        select SPIRAM
         help
             Connects the ESP32 directly to a Tailscale network using MicroLink.
+            Requires PSRAM: MicroLink allocates ~1MB of buffers for MapResponses.
 
     if ESP_TAILSCALE_ENABLED
         config ESP_TAILSCALE_AUTH_KEY
