@@ -2,6 +2,9 @@ menu "Tailscale Configuration"
     config ESP_TAILSCALE_ENABLED
         bool "Enable Tailscale VPN (MicroLink)"
         default n
+        select MBEDTLS_CHACHA20_C
+        select MBEDTLS_POLY1305_C
+        select MBEDTLS_CHACHAPOLY_C
         help
             Connects the ESP32 directly to a Tailscale network using MicroLink.
 
