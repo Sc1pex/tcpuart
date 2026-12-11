@@ -123,6 +123,20 @@ tcpuart-daemon
 
 The socket path defaults to `/tmp/tcpuart.sock` and can be overridden with the `--socket` flag or the `TCPUART_SOCKET` environment variable. The `RUST_LOG` environment variable controls log output (e.g. `RUST_LOG=info`).
 
+### Serial settings
+
+The daemon applies the serial settings your application sets on the PTY to the UART of the ESP32. Not all of them work on every system:
+
+| Setting | Linux | macOS (untested) |
+|---|---|---|
+| Baud rate | Yes | Yes |
+| Stop bits | Yes | Yes |
+| Hardware flow control (RTS/CTS), if enabled in the firmware | Yes | Yes |
+| Data bits | Always 8 | Yes |
+| Parity | Always none | Yes |
+
+Linux PTYs always use 8 data bits and no parity. The kernel ignores other values without reporting an error, so the daemon never sees them, and devices that need a format such as 7E1 can't be used from Linux.
+
 ### CLI
 
 **Commands:**
