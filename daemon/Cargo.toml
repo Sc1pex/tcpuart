@@ -13,6 +13,10 @@ clap = { workspace = true, features = ["derive", "env"] }
 tracing = {workspace = true }
 tracing-subscriber = {workspace = true, features = ["env-filter"] }
 
+[lib]
+name = "tcpuart_daemon"
+path = "src/lib.rs"
+
 [[bin]]
 name = "tcpuart-daemon"
 path = "src/main.rs"
