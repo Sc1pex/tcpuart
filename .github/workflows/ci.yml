@@ -1,0 +1,71 @@
+name: CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: cargo fmt --check
+      - run: cargo test --workspace --locked
+
+  sim:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      IDF_PATH: ${{ github.workspace }}/esp-idf
+      IDF_TOOLS_PATH: ${{ github.workspace }}/esp-idf-tools
+    steps:
+      - uses: actions/checkout@v7
+
+      # ESP-IDF is only needed when the firmware changes
+      - name: Restore firmware and QEMU
+        id: cache
+        uses: actions/cache/restore@v6
+        with:
+          key: sim-${{ runner.os }}-${{ hashFiles('server/**', 'sim/ci-setup.sh') }}
+          path: &cache-path |
+            server/build-qemu/flash_args
+            server/build-qemu/server.bin
+            server/build-qemu/bootloader/bootloader.bin
+            server/build-qemu/partition_table/partition-table.bin
+            esp-idf-tools/tools/qemu-xtensa
+
+      - name: Install system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libslirp0 libsdl2-2.0-0 libpixman-1-0 ninja-build
+
+      - name: Build firmware and install QEMU
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: sim/ci-setup.sh
+
+      # Not saved at the end of the job, so it is also saved if the tests fail
+      - name: Save firmware and QEMU
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+          path: *cache-path
+
+      - run: cargo test -p sim --features qemu --locked --no-run
+      - name: Run tests
+        run: |
+          mkdir "$TMPDIR"
+          cargo test -p sim --features qemu --locked
+        env:
+          # Failed tests keep their logs here
+          TMPDIR: ${{ github.workspace }}/sim-logs
+
+      - name: Upload ESP and QEMU logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: sim-logs
+          path: sim-logs/**/*.log
+          if-no-files-found: ignore
