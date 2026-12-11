@@ -1,0 +1,20 @@
+[package]
+name = "sim"
+version = "0.1.0"
+edition = "2024"
+
+[features]
+# Run the tests that need QEMU and the firmware built for it
+qemu = []
+
+[dependencies]
+common = { workspace = true }
+daemon = { path = "../daemon" }
+tokio = { workspace = true, features = ["macros", "rt", "net", "sync", "io-util", "time", "process"] }
+tokio-util = { workspace = true, features = ["codec"] }
+futures = { workspace = true }
+nix = { workspace = true, features = ["fs", "term"] }
+tracing-subscriber = { workspace = true, features = ["env-filter"] }
+fastrand = "2"
+serde_json = "1"
+tempfile = "3"

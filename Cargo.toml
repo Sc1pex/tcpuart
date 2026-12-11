@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["cli", "common", "daemon", "test-server"]
+members = ["cli", "common", "daemon", "sim", "test-server"]
 
 [workspace.dependencies]
 tokio = "1.50.0"
