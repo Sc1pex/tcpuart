@@ -1,12 +1,32 @@
 #![cfg(feature = "qemu")]
 
 use sim::{CONN_NAME, Port, Sim, UartConfig, transfer};
-use std::time::{Duration, Instant};
-use tokio::{join, time::timeout};
+use std::{
+    future::pending,
+    time::{Duration, Instant},
+};
+use tokio::{
+    join, select,
+    time::{sleep, timeout},
+};
 
 async fn assert_silent(port: &Port) {
     let res = timeout(Duration::from_millis(300), port.read_exact(1)).await;
     assert!(res.is_err(), "received unexpected data");
+}
+
+/// Write until canceled
+async fn flood(port: &Port) {
+    loop {
+        port.write(&[b'x'; 256]).await;
+    }
+}
+
+/// Read until canceled
+async fn discard(port: &Port) {
+    loop {
+        port.read_exact(100).await;
+    }
 }
 
 #[tokio::test]
@@ -101,7 +121,7 @@ async fn reconnects_after_being_refused() {
     conn.daemon.reset();
     conn.esp.reset();
     // Enough for a few attempts
-    tokio::time::sleep(Duration::from_secs(1)).await;
+    sleep(Duration::from_secs(1)).await;
     assert!(!sim.daemon.list().await[0].connected);
 
     sim.net.refuse(false);
@@ -135,7 +155,7 @@ async fn data_survives_network_outage() {
     sim.net.to_daemon.pause();
 
     let outage = async {
-        tokio::time::sleep(Duration::from_secs(3)).await;
+        sleep(Duration::from_secs(3)).await;
         // The daemon has to stay responsive
         assert_eq!(sim.daemon.list().await.len(), 1);
         sim.net.to_esp.resume();
@@ -163,7 +183,6 @@ async fn data_survives_frozen_esp() {
 }
 
 #[tokio::test]
-#[ignore = "the daemon doesn't notice that the ESP rebooted while the connection was idle"]
 async fn reconnects_to_rebooted_esp() {
     let sim = Sim::start().await;
     sim.net.accept().await;
@@ -171,10 +190,152 @@ async fn reconnects_to_rebooted_esp() {
 
     // If the ESP reboots before acknowledging everything, the retransmission is
     // answered with a reset, which the daemon notices
-    tokio::time::sleep(Duration::from_secs(1)).await;
+    sleep(Duration::from_secs(1)).await;
     sim.esp.reboot().await;
 
     sim.net.accept().await;
     transfer(&sim.pty, &sim.device, 1000).await;
     transfer(&sim.device, &sim.pty, 1000).await;
+}
+
+#[tokio::test]
+async fn survives_many_reconnects() {
+    let sim = Sim::start().await;
+    let mut conn = sim.net.accept().await;
+
+    // lwIP allows 10 sockets by default
+    for _ in 0..15 {
+        transfer(&sim.pty, &sim.device, 100).await;
+        conn.daemon.reset();
+        conn.esp.reset();
+        conn = sim.net.accept().await;
+    }
+    transfer(&sim.pty, &sim.device, 100).await;
+}
+
+#[tokio::test]
+async fn new_client_replaces_vanished_one() {
+    let sim = Sim::start().await;
+    let conn = sim.net.accept().await;
+    transfer(&sim.pty, &sim.device, 1000).await;
+
+    // The ESP is not notified
+    conn.daemon.reset();
+
+    sim.net.accept().await;
+    transfer(&sim.pty, &sim.device, 1000).await;
+    transfer(&sim.device, &sim.pty, 1000).await;
+}
+
+#[tokio::test]
+async fn uart_settings_survive_esp_reboot() {
+    let sim = Sim::start().await;
+    let conn = sim.net.accept().await;
+    let config = UartConfig {
+        baudrate: 9600,
+        stop_bits: 2,
+    };
+    sim.pty.configure(config);
+    sim.esp.wait_uart_config(config).await;
+
+    sim.esp.reboot().await;
+    // Noticing the reboot is tested by reconnects_to_rebooted_esp
+    conn.daemon.reset();
+
+    sim.net.accept().await;
+    sim.esp.wait_uart_config(config).await;
+}
+
+#[tokio::test]
+async fn survives_unsupported_baudrate() {
+    let sim = Sim::start().await;
+    sim.net.accept().await;
+
+    sim.pty.configure(UartConfig {
+        baudrate: 50,
+        stop_bits: 1,
+    });
+    transfer(&sim.pty, &sim.device, 1000).await;
+    transfer(&sim.device, &sim.pty, 1000).await;
+}
+
+#[tokio::test]
+async fn reset_fails_if_esp_does_not_respond() {
+    let sim = Sim::start().await;
+    sim.net.accept().await;
+
+    sim.net.to_esp.pause();
+    assert!(sim.daemon.reset(CONN_NAME).await.is_err());
+}
+
+#[tokio::test]
+async fn daemon_responds_while_reset_is_pending() {
+    let sim = Sim::start().await;
+    sim.net.accept().await;
+    sim.net.to_esp.pause();
+
+    let reset = async {
+        let _ = sim.daemon.reset(CONN_NAME).await;
+        pending().await
+    };
+    let list = async {
+        // Let the reset start first
+        sleep(Duration::from_millis(200)).await;
+        timeout(Duration::from_secs(2), sim.daemon.list())
+            .await
+            .expect("daemon is blocked by the reset");
+    };
+    select! {
+        () = reset => {}
+        () = list => {}
+    }
+}
+
+#[tokio::test]
+async fn daemon_responds_while_pty_is_not_read() {
+    let sim = Sim::start().await;
+    sim.net.accept().await;
+
+    let list = async {
+        // Takes a few seconds to fill the buffer
+        for _ in 0..50 {
+            sleep(Duration::from_millis(100)).await;
+            timeout(Duration::from_secs(2), sim.daemon.list())
+                .await
+                .expect("daemon is blocked by the pty");
+        }
+    };
+    select! {
+        () = flood(&sim.device) => {}
+        () = list => {}
+    }
+}
+
+#[tokio::test]
+async fn reset_works_during_heavy_traffic() {
+    let sim = Sim::start().await;
+    sim.net.accept().await;
+    // Fast enough to fill the queue before the reset ends
+    let config = UartConfig {
+        baudrate: 921600,
+        stop_bits: 1,
+    };
+    sim.pty.configure(config);
+    sim.esp.wait_uart_config(config).await;
+
+    let traffic = async {
+        // The UART task doesn't take messages during the reset, so first block the
+        // TCP task by filling the queue between them, then fill the other queue
+        sleep(Duration::from_millis(100)).await;
+        sim.pty.write(&[b'x'; 10_000]).await;
+        sleep(Duration::from_millis(100)).await;
+        flood(&sim.device).await
+    };
+    let reset = timeout(Duration::from_secs(5), sim.daemon.reset(CONN_NAME));
+    select! {
+        res = reset => assert_eq!(res.expect("no response to the reset"), Ok(())),
+        () = traffic => {}
+        () = discard(&sim.pty) => {}
+        () = discard(&sim.device) => {}
+    }
 }

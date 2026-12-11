@@ -1,8 +1,11 @@
 # Used by the simulator instead of sdkconfig.defaults. Build with:
 # idf.py -B build-qemu -D SDKCONFIG=build-qemu/sdkconfig \
 #     -D SDKCONFIG_DEFAULTS=sdkconfig.defaults.qemu -D IDF_TARGET=esp32s3 build
+# Delete build-qemu after changing this file, otherwise the old values are kept.
 CONFIG_ESP_NET_QEMU=y
 CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
 # QEMU doesn't connect UART2 of the ESP32-S3 to anything
 CONFIG_ESP_UART_PORT_NUM=1
 CONFIG_ESP_UART_RESET_ENABLED=y
+# Long enough to fill the queues of the firmware during a reset
+CONFIG_ESP_UART_RESET_DURATION_MS=2000

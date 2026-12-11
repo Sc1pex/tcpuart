@@ -144,10 +144,16 @@ impl Pty {
         termios::cfmakeraw(&mut tio);
         termios::tcsetattr(&file, SetArg::TCSANOW, &tio)?;
 
-        Ok(Self {
+        let pty = Self {
             port: Port::new("pty", PtyStream(AsyncFd::new(file.try_clone()?)?)),
             file,
-        })
+        };
+        // Same as the default of the firmware
+        pty.configure(UartConfig {
+            baudrate: 115200,
+            stop_bits: 1,
+        });
+        Ok(pty)
     }
 
     pub fn configure(&self, config: UartConfig) {
@@ -158,6 +164,7 @@ impl Pty {
             57600 => BaudRate::B57600,
             115200 => BaudRate::B115200,
             230400 => BaudRate::B230400,
+            921600 => BaudRate::B921600,
             other => panic!("baudrate {other} is not supported by the simulator"),
         };
 
