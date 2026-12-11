@@ -1,0 +1,7 @@
+config ESP_NET_QEMU
+    bool "Build for QEMU"
+    default n
+    select ETH_USE_OPENETH
+    help
+        Use the Ethernet MAC emulated by QEMU instead of Wi-Fi.
+        Only used by the simulator, the firmware will not work on real hardware.

@@ -10,4 +10,5 @@ menu "TcpUart Server Configuration"
     rsource "config/Kconfig.reset"
     rsource "config/Kconfig.uart"
     rsource "config/Kconfig.status_led"
+    rsource "config/Kconfig.qemu"
 endmenu
