@@ -136,7 +136,8 @@ async fn handle_daemon_request(
                 ));
             }
 
-            let master = match pty::posix_openpt(OFlag::O_RDWR | OFlag::O_NOCTTY) {
+            let master = match pty::posix_openpt(OFlag::O_RDWR | OFlag::O_NOCTTY | OFlag::O_CLOEXEC)
+            {
                 Ok(master) => master,
                 Err(e) => {
                     error!(error = %e, "failed to open pty master");

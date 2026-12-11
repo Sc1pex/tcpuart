@@ -59,7 +59,7 @@ impl AsyncPty {
         let slave_name = unsafe { nix::pty::ptsname(&pty)? };
         let slave_fd = fcntl::open(
             slave_name.as_str(),
-            fcntl::OFlag::O_RDWR | fcntl::OFlag::O_NOCTTY,
+            fcntl::OFlag::O_RDWR | fcntl::OFlag::O_NOCTTY | fcntl::OFlag::O_CLOEXEC,
             nix::sys::stat::Mode::empty(),
         )?;
 
